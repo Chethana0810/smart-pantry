@@ -328,5 +328,5 @@ with tab_ai:
                         reply = response.text
                         st.markdown(reply)
                         st.session_state.chat_history.append({"role": "assistant", "content": reply})
-                    except Exception:
-                        st.warning("AI Chef is temporarily busy right now. Please try asking again in a few seconds!")
+                   except Exception as e:
+                        st.warning(f"AI Chef error: {e}")
