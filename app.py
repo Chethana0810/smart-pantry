@@ -3,13 +3,13 @@ import sqlite3
 import hashlib
 from datetime import date
 import urllib.parse
+from google import genai
 
 # --- PAGE CONFIG ---
 st.set_page_config(page_title="Smart Pantry", page_icon="🛒", layout="wide")
 
 # --- DATABASE SETUP ---
 conn = sqlite3.connect("pantry_v2.db", check_same_thread=False)
-
 c = conn.cursor()
 
 c.execute("""
@@ -137,6 +137,7 @@ top_l, top_r = st.columns([4, 1])
 top_l.title(f"🛒 {current_user}'s Smart Pantry")
 if top_r.button("🚪 Logout", use_container_width=True):
     st.session_state.user = None
+    st.session_state.chat_history = []
     st.rerun()
 
 rows = c.execute(
@@ -154,11 +155,12 @@ m3.metric("Today's Date", date.today().strftime("%d %b %Y"))
 
 st.divider()
 
-tab_meal, tab_pantry, tab_add, tab_recipes = st.tabs([
+tab_meal, tab_pantry, tab_add, tab_recipes, tab_ai = st.tabs([
     "🍽️ Log Meal",
     "📦 My Pantry & Restock",
     "➕ Add Grocery",
     "💡 Suggested Recipes",
+    "🤖 AI Chef",
 ])
 
 # --- TAB 1: LOG MEAL & CALCULATION PREVIEW ---
@@ -241,43 +243,3 @@ with tab_pantry:
 with tab_add:
     st.subheader("Add a New Grocery Item")
     with st.container(border=True):
-        with st.form("add_grocery_form", clear_on_submit=True):
-            f1, f2 = st.columns(2)
-            new_name = f1.text_input("Grocery Item Name (e.g., Curd, Onions)")
-            new_unit = f2.selectbox("Unit", ["g", "ml", "pcs", "kg", "L"])
-            f3, f4 = st.columns(2)
-            new_stock = f3.number_input("Starting Stock Quantity", min_value=1.0, value=1000.0)
-            new_threshold = f4.number_input("Low Stock Alert Level", min_value=0.0, value=250.0)
-            if st.form_submit_button("➕ Add to My Pantry", type="primary"):
-                if new_name.strip():
-                    try:
-                        c.execute(
-                            "INSERT INTO items (username, name, stock, unit, low_threshold) VALUES (?, ?, ?, ?, ?)",
-                            (current_user, new_name.strip(), new_stock, new_unit, new_threshold),
-                        )
-                        conn.commit()
-                        st.success(f"Added **{new_name.strip()}** ({new_stock:.0f} {new_unit}) to your pantry!")
-                        st.rerun()
-                    except sqlite3.IntegrityError:
-                        st.error("This item is already in your pantry.")
-                else:
-                    st.warning("Please enter an item name.")
-
-# --- TAB 4: SUGGESTED RECIPES ---
-with tab_recipes:
-    st.subheader("Suggested Recipes & Quantity Calculator")
-    calc_people = st.slider("Calculate ingredients for how many people?", 1, 15, 2)
-    r_cols = st.columns(2)
-    for idx, (r_name, r_info) in enumerate(RECIPES.items()):
-        r_ings = r_info["ingredients"]
-        max_servings = min(int(stock_map.get(ing, 0) // qty) for ing, qty in r_ings.items())
-        can_make = max_servings >= calc_people
-        with r_cols[idx % 2]:
-            with st.container(border=True):
-                st.markdown(f"**{r_name}** — {'🟢 Ready' if can_make else '🔴 Low Stock'}")
-                st.caption(f"{r_info['meal']} • Can serve up to **{max_servings} people** right now")
-                for ing, qty in r_ings.items():
-                    needed = qty * calc_people
-                    have = stock_map.get(ing, 0)
-                    u = unit_map.get(ing, "")
-                    st.write(f"{'✅' if have >= needed else '⚠️'} **{ing}:** need **{needed} {u}** (have {have:.0f} {u})")
