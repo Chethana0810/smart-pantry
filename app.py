@@ -318,7 +318,7 @@ with tab_ai:
                 f"User question: {prompt}"
             )
 
-                       with st.chat_message("assistant"):
+                with st.chat_message("assistant"):
                 with st.spinner("Thinking..."):
                     try:
                         response = client.models.generate_content(
