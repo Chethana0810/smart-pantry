@@ -43,8 +43,10 @@ c.execute("""
 """)
 conn.commit()
 
+
 def hash_pw(pw: str) -> str:
     return hashlib.sha256(pw.encode()).hexdigest()
+
 
 def seed_user_items(username: str):
     if c.execute("SELECT COUNT(*) FROM items WHERE username = ?", (username,)).fetchone()[0] == 0:
@@ -60,9 +62,10 @@ def seed_user_items(username: str):
         ]
         c.executemany(
             "INSERT INTO items (username, name, stock, unit, low_threshold) VALUES (?, ?, ?, ?, ?)",
-            samples
+            samples,
         )
         conn.commit()
+
 
 # --- BUILT-IN RECIPES (amount used PER 1 PERSON) ---
 RECIPES = {
@@ -71,38 +74,4 @@ RECIPES = {
     "Egg Omelette": {"meal": "Breakfast", "ingredients": {"Eggs": 2, "Oil": 10}},
     "Rice & Dal": {"meal": "Lunch / Dinner", "ingredients": {"Rice": 80, "Dal": 40, "Oil": 10}},
     "Chapati": {"meal": "Lunch / Dinner", "ingredients": {"Wheat Flour": 75, "Oil": 10}},
-    "Sweet Milk Porridge": {"meal": "Breakfast / Dinner", "ingredients": {"Milk": 200, "Sugar": 15, "Rice": 40}},
-}
-
-# --- SESSION STATE FOR LOGIN ---
-if "user" not in st.session_state:
-    st.session_state.user = None
-
-# =========================================================
-# 1. LOGIN / SIGN-UP SCREEN
-# =========================================================
-if st.session_state.user is None:
-    col_l, col_m, col_r = st.columns([1, 1.5, 1])
-    with col_m:
-        st.title("🛒 Smart Pantry")
-        st.caption("Track daily meals, auto-calculate remaining groceries, and restock in one click.")
-        auth_tab1, auth_tab2 = st.tabs(["🔑 Login", "📝 Create Account"])
-
-        with auth_tab1:
-            with st.form("login_form"):
-                u_name = st.text_input("Username")
-                u_pass = st.text_input("Password", type="password")
-                if st.form_submit_button("Login", type="primary", use_container_width=True):
-                    row = c.execute(
-                        "SELECT password_hash FROM users WHERE username = ?",
-                        (u_name.strip(),)
-                    ).fetchone()
-                    if row and row[0] == hash_pw(u_pass):
-                        st.session_state.user = u_name.strip()
-                        seed_user_items(st.session_state.user)
-                        st.rerun()
-                    else:
-                        st.error("Invalid username or password.")
-
-        with auth_tab2:
-            with st.form("signup_form"):
+    "Sweet Milk Porridge": {"meal": "Breakfast / Dinner", "ingredients": {"Milk": 
