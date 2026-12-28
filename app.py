@@ -8,7 +8,8 @@ import urllib.parse
 st.set_page_config(page_title="Smart Pantry", page_icon="🛒", layout="wide")
 
 # --- DATABASE SETUP ---
-conn = sqlite3.connect("pantry.db", check_same_thread=False)
+conn = sqlite3.connect("pantry_v2.db", check_same_thread=False)
+
 c = conn.cursor()
 
 c.execute("""
