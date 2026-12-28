@@ -321,12 +321,22 @@ with tab_ai:
             with st.chat_message("assistant"):
                 with st.spinner("Thinking..."):
                     try:
-                        response = client.models.generate_content(
-                            model="gemini-3.8-flash",
-                            contents=system_prompt,
-                        )
-                        reply = response.text
-                        st.markdown(reply)
-                        st.session_state.chat_history.append({"role": "assistant", "content": reply})
+                        reply = None
+                        for m in ["gemini-3.8-flash", "gemini-2.5-flash"]:
+                            try:
+                                response = client.models.generate_content(
+                                    model=m,
+                                    contents=system_prompt,
+                                )
+                                reply = response.text
+                                break
+                            except Exception:
+                                continue
+
+                        if reply:
+                            st.markdown(reply)
+                            st.session_state.chat_history.append({"role": "assistant", "content": reply})
+                        else:
+                            st.warning("AI Chef is temporarily busy right now. Please try again in a minute!")
                     except Exception as e:
                         st.warning(f"AI Chef error: {e}")
