@@ -328,5 +328,5 @@ with tab_ai:
                         reply = response.text
                         st.markdown(reply)
                         st.session_state.chat_history.append({"role": "assistant", "content": reply})
-                   except Exception as e:
+                    except Exception as e:
                         st.warning(f"AI Chef error: {e}")
