@@ -93,7 +93,10 @@ if st.session_state.user is None:
                 u_name = st.text_input("Username")
                 u_pass = st.text_input("Password", type="password")
                 if st.form_submit_button("Login", type="primary", use_container_width=True):
-                    row = c.execute("SELECT password_hash FROM users WHERE username = ?", (u_name.strip(),)).fetchone()
+                    row = c.execute(
+                        "SELECT password_hash FROM users WHERE username = ?",
+                        (u_name.strip(),)
+                    ).fetchone()
                     if row and row[0] == hash_pw(u_pass):
                         st.session_state.user = u_name.strip()
                         seed_user_items(st.session_state.user)
@@ -103,134 +106,3 @@ if st.session_state.user is None:
 
         with auth_tab2:
             with st.form("signup_form"):
-                new_u = st.text_input("Choose a Username")
-                new_p = st.text_input("Choose a Password", type="password")
-                if st.form_submit_button("Create Account", use_container_width=True):
-                    if not new_u.strip() or not new_p:
-                        st.warning("Please enter both a username and password.")
-                    else:
-                        try:
-                            c.execute(
-                                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                                (new_u.strip(), hash_pw(new_p))
-                            )
-                            conn.commit()
-                            seed_user_items(new_u.strip())
-                            st.success("Account created! Switch to the Login tab to sign in.")
-                        except sqlite3.IntegrityError:
-                            st.error("That username is already taken.")
-    st.stop()
-
-# =========================================================
-# 2. LOGGED-IN DASHBOARD
-# =========================================================
-current_user = st.session_state.user
-
-# Top bar with user greeting & logout
-top_l, top_r = st.columns([4, 1])
-top_l.title(f"🛒 {current_user}'s Smart Pantry")
-if top_r.button("🚪 Logout", use_container_width=True):
-    st.session_state.user = None
-    st.rerun()
-
-# Load current user's inventory
-rows = c.execute(
-    "SELECT id, name, stock, unit, low_threshold FROM items WHERE username = ? ORDER BY name",
-    (current_user,)
-).fetchall()
-stock_map = {name: stock for _, name, stock, _, _ in rows}
-unit_map = {name: unit for _, name, _, unit, _ in rows}
-
-# Quick summary metrics
-low_count = sum(1 for _, _, s, _, t in rows if s <= t)
-m1, m2, m3 = st.columns(3)
-m1.metric("Total Grocery Items", len(rows))
-m2.metric("Low Stock Alerts", low_count)
-m3.metric("Today's Date", date.today().strftime("%d %b %Y"))
-
-st.divider()
-
-# Clean Tabbed Interface
-tab_meal, tab_pantry, tab_add, tab_recipes = st.tabs([
-    "🍽️ Log Meal",
-    "📦 My Pantry & Restock",
-    "➕ Add Grocery",
-    "💡 Suggested Recipes"
-])
-
-# --- TAB 1: LOG MEAL & CALCULATION PREVIEW ---
-with tab_meal:
-    st.subheader("Log Today's Meal")
-    with st.container(border=True):
-        c1, c2, c3, c4 = st.columns([1.5, 2.5, 1.2, 1.5])
-        meal_type = c1.selectbox("Meal", ["Breakfast", "Lunch", "Dinner"])
-        dish_name = c2.selectbox("Dish Prepared", list(RECIPES.keys()))
-        people = c3.number_input("No. of People", min_value=1, max_value=25, value=2, step=1)
-        log_date = c4.date_input("Date", value=date.today())
-
-        st.markdown("**Ingredient Calculation (Before → After):**")
-        ingredients = RECIPES[dish_name]["ingredients"]
-        summary_parts = []
-        for ing, qty_per_person in ingredients.items():
-            used = qty_per_person * people
-            before = stock_map.get(ing, 0)
-            after = max(0, before - used)
-            u = unit_map.get(ing, "")
-            icon = "✅" if before >= used else "⚠️"
-            st.write(f"{icon} **{ing}:** {before:.0f} {u}  −  **{used} {u}**  →  **{after:.0f} {u} remaining**")
-            summary_parts.append(f"{ing} -{used}{u}")
-
-        if st.button("✅ Log Meal & Update Pantry", type="primary"):
-            for ing, qty_per_person in ingredients.items():
-                total_used = qty_per_person * people
-                c.execute(
-                    "UPDATE items SET stock = MAX(0, stock - ?) WHERE username = ? AND name = ?",
-                    (total_used, current_user, ing)
-                )
-            c.execute(
-                "INSERT INTO meal_logs (username, log_date, meal_type, dish_name, people, deducted_summary) VALUES (?, ?, ?, ?, ?, ?)",
-                (current_user, log_date.isoformat(), meal_type, dish_name, people, ", ".join(summary_parts))
-            )
-            conn.commit()
-            st.success(f"Logged {meal_type}: {dish_name} for {people} people! Pantry stock updated.")
-            st.rerun()
-
-    st.markdown("### 📝 Recent Meals Logged")
-    logs = c.execute(
-        "SELECT log_date, meal_type, dish_name, people, deducted_summary FROM meal_logs WHERE username = ? ORDER BY id DESC LIMIT 10",
-        (current_user,)
-    ).fetchall()
-    if logs:
-        for l_date, l_meal, l_dish, l_people, l_sum in logs:
-            st.write(f"• **{l_date}** — *{l_meal}*: **{l_dish}** ({l_people} people)  |  Used: `{l_sum}`")
-    else:
-        st.caption("No meals logged yet.")
-
-# --- TAB 2: PANTRY INVENTORY & QUICK RESTOCK ---
-with tab_pantry:
-    st.subheader("Your Pantry Stock")
-    if not rows:
-        st.info("Your pantry is empty. Use the **Add Grocery** tab to add items.")
-    for item_id, name, stock, unit, low_threshold in rows:
-        is_low = stock <= low_threshold
-        badge = "🔴 Low Stock" if is_low else "🟢 In Stock"
-        with st.container(border=True):
-            col1, col2, col3 = st.columns([2.2, 1.8, 3])
-            with col1:
-                st.markdown(f"### {name}")
-                st.caption(f"{badge} • Alert below {low_threshold:.0f} {unit}")
-            with col2:
-                                 c.execute("UPDATE items SET stock = stock + 500 WHERE id = ?", (item_id,))
-                 conn.commit()
-                 st.rerun()
-
-            with col3:
-                query = urllib.parse.quote(name)
-                b1, b2 = st.columns(2)
-                b1.link_button("Instamart", f"https://www.swiggy.com/instamart/search?query={query}", use_container_width=True)
-                b2.link_button("BigBasket", f"https://www.bigbasket.com/ps/?q={query}", use_container_width=True)
-                b3, b4 = st.columns(2)
-                b3.link_button("Zepto", f"https://www.zeptonow.com/search?query={query}", use_container_width=True)
-                b4.link_button("Blinkit", f"https://blinkit.com/s/?q={query}", use_container_width=True)
-                if st.button(f"+ Restock (+500 {unit})", key=f"restock_{item_id}", use_container_width=True):
-                    c.execute("UPDATE items SET stock = stock + 5
