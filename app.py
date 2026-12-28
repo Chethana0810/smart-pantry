@@ -220,7 +220,10 @@ with tab_pantry:
                 st.markdown(f"### {name}")
                 st.caption(f"{badge} • Alert below {low_threshold:.0f} {unit}")
             with col2:
-                st.metric("Remaining", f"{stock:.0f} {unit}")
+                                 c.execute("UPDATE items SET stock = stock + 500 WHERE id = ?", (item_id,))
+                 conn.commit()
+                 st.rerun()
+
             with col3:
                 query = urllib.parse.quote(name)
                 b1, b2 = st.columns(2)
