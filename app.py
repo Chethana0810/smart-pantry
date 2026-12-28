@@ -243,3 +243,88 @@ with tab_pantry:
 with tab_add:
     st.subheader("Add a New Grocery Item")
     with st.container(border=True):
+        with st.form("add_grocery_form", clear_on_submit=True):
+            f1, f2 = st.columns(2)
+            new_name = f1.text_input("Grocery Item Name (e.g., Curd, Onions)")
+            new_unit = f2.selectbox("Unit", ["g", "ml", "pcs", "kg", "L"])
+            f3, f4 = st.columns(2)
+            new_stock = f3.number_input("Starting Stock Quantity", min_value=1.0, value=1000.0)
+            new_threshold = f4.number_input("Low Stock Alert Level", min_value=0.0, value=250.0)
+            if st.form_submit_button("➕ Add to My Pantry", type="primary"):
+                if new_name.strip():
+                    try:
+                        c.execute(
+                            "INSERT INTO items (username, name, stock, unit, low_threshold) VALUES (?, ?, ?, ?, ?)",
+                            (current_user, new_name.strip(), new_stock, new_unit, new_threshold),
+                        )
+                        conn.commit()
+                        st.success(f"Added **{new_name.strip()}** ({new_stock:.0f} {new_unit}) to your pantry!")
+                        st.rerun()
+                    except sqlite3.IntegrityError:
+                        st.error("This item is already in your pantry.")
+                else:
+                    st.warning("Please enter an item name.")
+
+# --- TAB 4: SUGGESTED RECIPES ---
+with tab_recipes:
+    st.subheader("Suggested Recipes & Quantity Calculator")
+    calc_people = st.slider("Calculate ingredients for how many people?", 1, 15, 2)
+    r_cols = st.columns(2)
+    for idx, (r_name, r_info) in enumerate(RECIPES.items()):
+        r_ings = r_info["ingredients"]
+        max_servings = min(int(stock_map.get(ing, 0) // qty) for ing, qty in r_ings.items())
+        can_make = max_servings >= calc_people
+        with r_cols[idx % 2]:
+            with st.container(border=True):
+                st.markdown(f"**{r_name}** — {'🟢 Ready' if can_make else '🔴 Low Stock'}")
+                st.caption(f"{r_info['meal']} • Can serve up to **{max_servings} people** right now")
+                for ing, qty in r_ings.items():
+                    needed = qty * calc_people
+                    have = stock_map.get(ing, 0)
+                    u = unit_map.get(ing, "")
+                    st.write(f"{'✅' if have >= needed else '⚠️'} **{ing}:** need **{needed} {u}** (have {have:.0f} {u})")
+
+# --- TAB 5: AI CHEF CHAT ---
+with tab_ai:
+    st.subheader("🤖 Ask AI Chef (Recipes & Groceries)")
+    st.caption("Ask what you can cook with your current stock, or what groceries to buy for any dish.")
+
+    if "GEMINI_API_KEY" not in st.secrets:
+        st.warning("Add `GEMINI_API_KEY` in Streamlit App Settings → Secrets to enable the AI Chef.")
+    else:
+        client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+
+        if "chat_history" not in st.session_state:
+            st.session_state.chat_history = []
+
+        pantry_summary = ", ".join(
+            [f"{name}: {stock:.0f} {unit}" for _, name, stock, unit, _ in rows]
+        )
+
+        for msg in st.session_state.chat_history:
+            with st.chat_message(msg["role"]):
+                st.markdown(msg["content"])
+
+        if prompt := st.chat_input("e.g., What can I make for dinner for 4 people?"):
+            st.session_state.chat_history.append({"role": "user", "content": prompt})
+            with st.chat_message("user"):
+                st.markdown(prompt)
+
+            system_prompt = (
+                f"You are a helpful Smart Pantry assistant. "
+                f"The user's current pantry inventory is: {pantry_summary}. "
+                f"Suggest practical recipes, exact ingredient quantities for the number of people requested, "
+                f"and clearly list any missing groceries they should order on Instamart/BigBasket/Zepto/Blinkit.\n\n"
+                f"User question: {prompt}"
+            )
+
+            with st.chat_message("assistant"):
+                with st.spinner("Thinking..."):
+                    response = client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=system_prompt,
+                    )
+                    reply = response.text
+                    st.markdown(reply)
+
+            st.session_state.chat_history.append({"role": "assistant", "content": reply})
