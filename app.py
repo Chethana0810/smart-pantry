@@ -320,10 +320,11 @@ with tab_ai:
 
             with st.chat_message("assistant"):
                 with st.spinner("Thinking..."):
-                    response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=system_prompt,
+                   response = client.models.generate_content(
+    model="gemini-3.8-flash",
+    contents=system_prompt,
 )
+
 
                     reply = response.text
                     st.markdown(reply)
